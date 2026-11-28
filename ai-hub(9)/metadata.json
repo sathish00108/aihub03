@@ -1,0 +1,6 @@
+{
+  "name": "AI Hub",
+  "description": "100% free, zero-login discovery hub for official company AI courses, verified free AI tools, prompt vaults, job safety simulator, career roadmaps, and live community workshops.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

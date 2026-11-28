@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <meta name="app-version" content="__APP_VERSION_META__" />
+    <title>AI Hub — 100% Free Official AI Courses, Tools & Career Readiness</title>
+    <meta name="theme-color" content="#E50914" />
+    <meta name="apple-mobile-web-app-title" content="AI Hub" />
+    <meta name="application-name" content="AI Hub" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261128" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=20261128" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261128" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261128" />
+    <link rel="shortcut icon" href="/favicon.ico?v=20261128" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261128" />
+    <link rel="manifest" href="/site.webmanifest?v=20261128" />
+    <meta
+      name="description"
+      content="Zero-login discovery hub for 100% free official AI courses from OpenAI, Anthropic, Google, Microsoft, and IBM, plus verified free AI tools, prompt vaults, job safety simulator, and live Zoom sessions."
+    />
+    <meta property="og:title" content="AI Hub — 100% Free Official AI Courses & Tools" />
+    <meta
+      property="og:description"
+      content="Learn AI for free with official courses, practical tools, job safety simulator, and career roadmaps. No login required."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Lightweight pre-boot cache & legacy Service Worker cleanup (loop-guarded)
+      (function () {
+        try {
+          var meta = document.querySelector('meta[name="app-version"]');
+          var currentVersion = meta ? meta.getAttribute('content') || '' : '';
+          var VERSION_KEY = 'ai_hub_app_version';
+          var RELOAD_GUARD_KEY = 'ai_hub_sw_reload_guard';
+          var storedVersion = window.localStorage.getItem(VERSION_KEY);
+          var versionChanged = Boolean(storedVersion && currentVersion && storedVersion !== currentVersion);
+
+          if (currentVersion) {
+            window.localStorage.setItem(VERSION_KEY, currentVersion);
+          }
+
+          var tasks = [];
+          var hadActiveController = Boolean('serviceWorker' in navigator && navigator.serviceWorker.controller);
+
+          if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+            tasks.push(
+              navigator.serviceWorker
+                .getRegistrations()
+                .then(function (regs) {
+                  if (!regs || !regs.length) return false;
+                  return Promise.all(
+                    regs.map(function (reg) {
+                      return reg.unregister().catch(function () {
+                        return false;
+                      });
+                    })
+                  ).then(function (results) {
+                    return results.some(Boolean);
+                  });
+                })
+                .catch(function () {
+                  return false;
+                })
+            );
+          }
+
+          if ('caches' in window && window.caches && window.caches.keys && (versionChanged || hadActiveController)) {
+            tasks.push(
+              window.caches
+                .keys()
+                .then(function (keys) {
+                  if (!keys || !keys.length) return false;
+                  return Promise.all(
+                    keys.map(function (key) {
+                      return window.caches.delete(key).catch(function () {
+                        return false;
+                      });
+                    })
+                  ).then(function (results) {
+                    return results.some(Boolean);
+                  });
+                })
+                .catch(function () {
+                  return false;
+                })
+            );
+          }
+
+          if (tasks.length > 0) {
+            Promise.all(tasks).then(function (outcomes) {
+              var unregisteredLegacySw = hadActiveController && outcomes[0] === true;
+              if (unregisteredLegacySw) {
+                var guardToken = currentVersion || 'sw-cleared';
+                if (window.sessionStorage.getItem(RELOAD_GUARD_KEY) !== guardToken) {
+                  window.sessionStorage.setItem(RELOAD_GUARD_KEY, guardToken);
+                  window.location.reload();
+                }
+              }
+            });
+          }
+        } catch (_err) {
+          // Never block initial render if storage APIs are restricted
+        }
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#FFFDF9] text-black antialiased selection:bg-[#FACC15] selection:text-black">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
