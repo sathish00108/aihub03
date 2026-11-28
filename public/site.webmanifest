@@ -1,0 +1,30 @@
+{
+  "name": "AI Hub",
+  "short_name": "AI Hub",
+  "description": "100% Free Official AI Courses, Tools & Career Readiness",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFDF9",
+  "theme_color": "#E50914",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png?v=20261128",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png?v=20261128",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512x512-maskable.png?v=20261128",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

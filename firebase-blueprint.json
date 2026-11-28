@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Authorized AI Hub platform owner or co-admin account stored in Firestore for role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google email address of the admin.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the admin user.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL from Google Auth.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"],
+          "description": "RBAC role assigned to the admin user."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "description": "Current authorization status."
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner who granted this admin record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin record was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "AdminAuditLog": {
+      "title": "Admin Audit Log",
+      "description": "Immutable security audit log entry recording admin authentication and access management events.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the admin performing the action.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the admin performing the action.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Display name of the admin performing the action.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "enum": ["ADMIN_SIGN_IN", "ADMIN_SIGN_OUT", "ADMIN_GRANTED", "ADMIN_REVOKED", "ADMIN_REACTIVATED", "ADMIN_DELETED"],
+          "description": "Categorized security event type."
+        },
+        "target": {
+          "type": "string",
+          "description": "Target summary of the event (e.g., affected email or dashboard session).",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp of the audit event."
+        }
+      },
+      "required": ["actorUid", "actorEmail", "actorName", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts keyed by Firebase Auth UID. Contains PII (email) and is strictly restricted to the bootstrapped owner and self-read."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Append-only security audit trail for admin sign-ins and RBAC changes."
+    }
+  }
+}

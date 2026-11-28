@@ -1,0 +1,183 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // =========================================================================
+    // GLOBAL SAFETY NET (Default-Deny)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // REUSABLE HARDENED PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped Platform Owner (strictly enforces email_verified == true)
+    function isBootstrappedOwner() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'sathish00108@gmail.com';
+    }
+
+    // Active Admin check via trusted /admins/{uid} lookup (never used inside allow list)
+    function isActiveAdmin() {
+      return isBootstrappedOwner() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['owner', 'admin']
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 3 && email.size() <= 254 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidOptionalPhotoUrl(data) {
+      return !('photoURL' in data) || (
+        data.photoURL is string && data.photoURL.size() <= 500
+      );
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // =========================================================================
+    function isValidAdminUser(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'addedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'status', 'addedByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminId &&
+        isValidEmail(data.email) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidOptionalPhotoUrl(data) &&
+        data.role in ['owner', 'admin'] &&
+        data.status in ['active', 'revoked'] &&
+        isValidId(data.addedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorName', 'action', 'target', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'actorName', 'action', 'target', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
+        isValidEmail(data.actorEmail) &&
+        data.actorEmail.lower() == request.auth.token.email.lower() &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.action in ['ADMIN_SIGN_IN', 'ADMIN_SIGN_OUT', 'ADMIN_GRANTED', 'ADMIN_REVOKED', 'ADMIN_REACTIVATED', 'ADMIN_DELETED'] &&
+        data.target is string && data.target.size() >= 1 && data.target.size() <= 240 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION: /admins/{adminId} (RBAC Identity Registry — PII Isolated)
+    // =========================================================================
+    match /admins/{adminId} {
+      // PII Isolation: Only the bootstrapped owner or the exact self-UID can get a profile
+      allow get: if isVerifiedUser() && isValidId(adminId) && (
+        isBootstrappedOwner() || adminId == request.auth.uid
+      );
+
+      // Secure List Query: Zero get()/exists() calls; owner sees team, user sees only own doc
+      allow list: if isVerifiedUser() && (
+        isBootstrappedOwner() || resource.data.uid == request.auth.uid
+      );
+
+      // Only the bootstrapped owner can grant admin accounts or bootstrap their own owner profile
+      allow create: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming(), adminId) &&
+        incoming().addedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isBootstrappedOwner() && (
+          (adminId == request.auth.uid && incoming().role == 'owner' && incoming().status == 'active') ||
+          (adminId != request.auth.uid && incoming().role == 'admin')
+        );
+
+      // Action-based Updates: Validation blueprint wraps all update branches
+      allow update: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming(), adminId) &&
+        incoming().uid == existing().uid &&
+        incoming().addedByUid == existing().addedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner updates own profile metadata on sign-in
+          (
+            isBootstrappedOwner() &&
+            adminId == request.auth.uid &&
+            incoming().role == 'owner' &&
+            incoming().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt'])
+          ) ||
+          // Action 2: Owner manages co-admin status/profile (revoke, reactivate, edit display name/email)
+          (
+            isBootstrappedOwner() &&
+            adminId != request.auth.uid &&
+            incoming().role == 'admin' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'email', 'photoURL', 'updatedAt'])
+          ) ||
+          // Action 3: Active co-admin refreshes only own displayName/photoURL on sign-in (cannot touch role/status)
+          (
+            adminId == request.auth.uid &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+        );
+
+      // Only bootstrapped owner can permanently delete non-owner co-admin records
+      allow delete: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        isBootstrappedOwner() &&
+        adminId != request.auth.uid;
+    }
+
+    // =========================================================================
+    // COLLECTION: /adminAuditLogs/{logId} (Append-Only Security Audit Trail)
+    // =========================================================================
+    match /adminAuditLogs/{logId} {
+      // Bootstrapped owner can inspect any log; co-admins can inspect their own entries
+      allow get: if isVerifiedUser() && isValidId(logId) && (
+        isBootstrappedOwner() || resource.data.actorUid == request.auth.uid
+      );
+
+      // Secure List Query: Zero get()/exists() calls; owner sees full trail, co-admin sees own
+      allow list: if isVerifiedUser() && (
+        isBootstrappedOwner() || resource.data.actorUid == request.auth.uid
+      );
+
+      // Active verified admins and bootstrapped owner can append audit events with server time
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().createdAt == request.time &&
+        isActiveAdmin();
+
+      // Immutable: Audit logs can never be edited or deleted by any client
+      allow update, delete: if false;
+    }
+  }
+}
